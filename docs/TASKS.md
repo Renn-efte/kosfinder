@@ -21,7 +21,7 @@ Dokumen ini memecah pengembangan **KosFinder** menjadi task kecil (`T01`–`T14`
 
 | ID | Tujuan | Story & AC | File yang Boleh Diubah | Cara Menguji | Status |
 |---|---|---|---|---|---|
-| T05 | Implementasikan query/filter di `KosProvider` dan `KosRepository` untuk pencarian *case-insensitive* (nama, area, alamat), harga maksimal, dan 6 fasilitas tetap dengan logika `AND` + `resetFilter` | US02-AC1, US02-AC2, US03-AC1, US03-AC2 | `lib/providers/kos_provider.dart`, `lib/repositories/kos_repository.dart`, `test/kos_filter_test.dart` | Jalankan `flutter analyze && flutter test` untuk menguji pencarian huruf besar/kecil, kombinasi `AND` (teks + harga + fasilitas), hasil kosong, dan reset filter | TODO |
+| T05 | Implementasikan query/filter di `KosProvider` dan `KosRepository` untuk pencarian *case-insensitive* (nama, area, alamat), harga maksimal, dan 6 fasilitas tetap dengan logika `AND` + `resetFilter` | US02-AC1, US02-AC2, US03-AC1, US03-AC2 | `lib/providers/kos_provider.dart`, `lib/repositories/kos_repository.dart`, `test/kos_filter_test.dart` | Jalankan `flutter analyze && flutter test` untuk menguji pencarian huruf besar/kecil, kombinasi `AND` (teks + harga + fasilitas), hasil kosong, dan reset filter | DONE |
 | T06 | Tambahkan kotak pencarian, panel/sheet filter harga maksimal & 6 chip fasilitas (`WiFi`, `AC`, `Kamar Mandi Dalam`, `Kasur`, `Lemari`, `Parkir`), serta empty state hasil filter + tombol reset di `HomeScreen` | US02-AC1, US02-AC2, US03-AC1, US03-AC2 | `lib/screens/home_screen.dart`, `lib/widgets/filter_sheet.dart`, `test/home_filter_widget_test.dart` | Jalankan `flutter analyze && flutter test`, lalu uji di Chrome: ketik kata kunci, terapkan filter harga + fasilitas, cek pesan kosong, dan reset filter | TODO |
 
 ---
