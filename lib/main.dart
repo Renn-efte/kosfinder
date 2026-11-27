@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:kosfinder/config/supabase_config.dart';
+import 'package:kosfinder/providers/kos_provider.dart';
+import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/main_shell.dart';
+import 'package:provider/provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,13 +20,18 @@ Future<void> main() async {
 
 /// Widget root aplikasi KosFinder.
 class KosFinderApp extends StatelessWidget {
-  const KosFinderApp({super.key, this.supabaseError});
+  const KosFinderApp({
+    super.key,
+    this.supabaseError,
+    this.kosProvider,
+  });
 
   final String? supabaseError;
+  final KosProvider? kosProvider;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    final app = MaterialApp(
       title: 'KosFinder',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -31,6 +39,18 @@ class KosFinderApp extends StatelessWidget {
         useMaterial3: true,
       ),
       home: MainShell(supabaseError: supabaseError),
+    );
+
+    if (kosProvider != null) {
+      return ChangeNotifierProvider<KosProvider>.value(
+        value: kosProvider!,
+        child: app,
+      );
+    }
+
+    return ChangeNotifierProvider<KosProvider>(
+      create: (_) => KosProvider(KosRepository()),
+      child: app,
     );
   }
 }

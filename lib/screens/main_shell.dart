@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kosfinder/screens/about_screen.dart';
+import 'package:kosfinder/screens/home_screen.dart';
 
 /// Kerangka navigasi utama dengan 3 tab: Jelajah, Kos Saya, dan About.
 class MainShell extends StatefulWidget {
@@ -17,11 +18,12 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      _ExplorePlaceholder(supabaseError: widget.supabaseError),
+      HomeScreen(supabaseError: widget.supabaseError),
       const _TabPlaceholder(
         title: 'Kos Saya',
         icon: Icons.storefront_outlined,
-        message: 'Halaman pengelolaan kos pemilik akan tersedia pada tahap berikutnya.',
+        message:
+            'Halaman pengelolaan kos pemilik akan tersedia pada tahap berikutnya.',
       ),
       const AboutScreen(),
     ];
@@ -56,25 +58,6 @@ class _MainShellState extends State<MainShell> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ExplorePlaceholder extends StatelessWidget {
-  const _ExplorePlaceholder({this.supabaseError});
-
-  final String? supabaseError;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasError = supabaseError != null && supabaseError!.isNotEmpty;
-
-    return _TabPlaceholder(
-      title: 'Jelajah',
-      icon: hasError ? Icons.cloud_off_outlined : Icons.explore_outlined,
-      message: hasError
-          ? 'Konfigurasi atau koneksi Supabase belum siap:\n$supabaseError'
-          : 'Daftar kos akan ditampilkan di sini.',
     );
   }
 }
