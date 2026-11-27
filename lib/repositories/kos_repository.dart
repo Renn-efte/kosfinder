@@ -1,6 +1,15 @@
 import 'package:kosfinder/models/kos.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// Kontrak opsional untuk fake/mock repository pada pengujian pencarian dan filter.
+abstract interface class KosFilterableRepository {
+  Future<List<Kos>> fetchFilteredKos({
+    String searchQuery = '',
+    int? maxHarga,
+    List<String> fasilitas = const [],
+  });
+}
+
 /// Abstraksi akses data tabel `kos` di Supabase.
 class KosRepository {
   KosRepository({
@@ -40,5 +49,126 @@ class KosRepository {
     }
 
     return Kos.fromJson(Map<String, dynamic>.from(response));
+  }
+
+  /// Mengamankan teks pencarian untuk pola `ilike` di dalam filter PostgREST `.or(...)`.
+  static String escapeIlikeValue(String value) {
+    return value
+        .replaceAll(r'\', r'\\')
+        .replaceAll('"', r'\"')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+  }
+
+  /// Membangun ekspresi `.or(...)` PostgREST untuk pencarian *case-insensitive*
+  /// pada kolom `nama`, `area`, dan `alamat`.
+  static String buildSearchOrFilter(String searchQuery) {
+    final trimmed = searchQuery.trim();
+    if (trimmed.isEmpty) {
+      return '';
+    }
+
+    final escaped = escapeIlikeValue(trimmed);
+    final pattern = '"%$escaped%"';
+    return 'nama.ilike.$pattern,area.ilike.$pattern,alamat.ilike.$pattern';
+  }
+
+  /// Menormalisasi daftar fasilitas terpilih (trim, hapus kosong, dan unik).
+  static List<String> normalizeFasilitas(List<String> fasilitas) {
+    final seen = <String>{};
+    final result = <String>[];
+
+    for (final item in fasilitas) {
+      final trimmed = item.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed)) {
+        result.add(trimmed);
+      }
+    }
+
+    return List.unmodifiable(result);
+  }
+
+  /// Menyaring daftar [items] secara lokal dengan semantik `AND` yang sama
+  /// seperti query Supabase (pencarian teks case-insensitive, `harga <= maxHarga`,
+  /// dan seluruh [fasilitas] terpilih terpenuhi).
+  static List<Kos> filterKosLocally(
+    List<Kos> items, {
+    String searchQuery = '',
+    int? maxHarga,
+    List<String> fasilitas = const [],
+  }) {
+    final normalizedQuery = searchQuery.trim().toLowerCase();
+    final normalizedFasilitas = normalizeFasilitas(fasilitas);
+
+    return items.where((kos) {
+      if (normalizedQuery.isNotEmpty) {
+        final matchesText =
+            kos.nama.toLowerCase().contains(normalizedQuery) ||
+            kos.area.toLowerCase().contains(normalizedQuery) ||
+            kos.alamat.toLowerCase().contains(normalizedQuery);
+        if (!matchesText) {
+          return false;
+        }
+      }
+
+      if (maxHarga != null && kos.harga > maxHarga) {
+        return false;
+      }
+
+      if (normalizedFasilitas.isNotEmpty) {
+        final hasAllFasilitas = normalizedFasilitas.every(
+          kos.fasilitas.contains,
+        );
+        if (!hasAllFasilitas) {
+          return false;
+        }
+      }
+
+      return true;
+    }).toList();
+  }
+}
+
+/// Ekstensi query pencarian dan filter pada [KosRepository].
+extension KosRepositoryFilter on KosRepository {
+  /// Mengambil daftar kos publik berdasarkan [searchQuery] (pencarian *case-insensitive*
+  /// pada `nama`, `area`, dan `alamat`), [maxHarga] (`harga <= maxHarga`), serta
+  /// seluruh [fasilitas] terpilih dengan logika `AND`, terurut dari terbaru.
+  Future<List<Kos>> fetchFilteredKos({
+    String searchQuery = '',
+    int? maxHarga,
+    List<String> fasilitas = const [],
+  }) async {
+    if (this is KosFilterableRepository) {
+      return (this as KosFilterableRepository).fetchFilteredKos(
+        searchQuery: searchQuery,
+        maxHarga: maxHarga,
+        fasilitas: fasilitas,
+      );
+    }
+
+    var query = _supabase.from('kos').select();
+
+    final orFilter = KosRepository.buildSearchOrFilter(searchQuery);
+    if (orFilter.isNotEmpty) {
+      query = query.or(orFilter);
+    }
+
+    if (maxHarga != null) {
+      query = query.lte('harga', maxHarga);
+    }
+
+    final normalizedFasilitas = KosRepository.normalizeFasilitas(fasilitas);
+    if (normalizedFasilitas.isNotEmpty) {
+      query = query.contains('fasilitas', normalizedFasilitas);
+    }
+
+    final response = await query
+        .order('created_at', ascending: false)
+        .timeout(timeout);
+
+    return (response as List<dynamic>)
+        .map((row) => Kos.fromJson(Map<String, dynamic>.from(row as Map)))
+        .toList();
   }
 }
