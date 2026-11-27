@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kosfinder/providers/kos_provider.dart';
+import 'package:kosfinder/screens/detail_kos_screen.dart';
 import 'package:kosfinder/widgets/kos_card.dart';
 import 'package:provider/provider.dart';
 
@@ -72,7 +73,17 @@ class _HomeScreenState extends State<HomeScreen> {
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
                           final kos = provider.kosList[index];
-                          return KosCard(kos: kos);
+                          return KosCard(
+                            kos: kos,
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      DetailKosScreen(kosId: kos.id),
+                                ),
+                              );
+                            },
+                          );
                         },
                       ),
                     );
