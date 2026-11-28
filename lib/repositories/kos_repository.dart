@@ -29,6 +29,21 @@ abstract interface class KosInsertableRepository {
   });
 }
 
+/// Kontrak opsional untuk fake/mock repository pada pengujian ubah kos.
+abstract interface class KosUpdatableRepository {
+  Future<Kos> updateKos({
+    required String id,
+    required String ownerId,
+    required String nama,
+    required String area,
+    required String alamat,
+    required int harga,
+    required int kamarTersedia,
+    required List<String> fasilitas,
+    required String kontak,
+  });
+}
+
 /// Abstraksi akses data tabel `kos` di Supabase.
 class KosRepository {
   KosRepository({
@@ -295,6 +310,76 @@ extension KosRepositoryInsert on KosRepository {
         .select()
         .single()
         .timeout(timeout);
+
+    return Kos.fromJson(Map<String, dynamic>.from(response));
+  }
+}
+
+/// Ekstensi mutasi ubah kos pada [KosRepository].
+extension KosRepositoryUpdate on KosRepository {
+  /// Memperbarui data kos [id] milik [ownerId] pada tabel `kos`.
+  /// Kebijakan RLS Supabase (`auth.uid() = owner_id`) memastikan hanya pemilik sah
+  /// yang dapat mengubah baris terkait.
+  Future<Kos> updateKos({
+    required String id,
+    required String ownerId,
+    required String nama,
+    required String area,
+    required String alamat,
+    required int harga,
+    required int kamarTersedia,
+    required List<String> fasilitas,
+    required String kontak,
+  }) async {
+    final normalizedId = id.trim();
+    final normalizedOwnerId = ownerId.trim();
+    final normalizedNama = nama.trim();
+    final normalizedArea = area.trim();
+    final normalizedAlamat = alamat.trim();
+    final normalizedFasilitas = KosRepository.normalizeFasilitas(fasilitas);
+    final normalizedKontak = kontak.trim();
+
+    if (this is KosUpdatableRepository) {
+      return (this as KosUpdatableRepository).updateKos(
+        id: normalizedId,
+        ownerId: normalizedOwnerId,
+        nama: normalizedNama,
+        area: normalizedArea,
+        alamat: normalizedAlamat,
+        harga: harga,
+        kamarTersedia: kamarTersedia,
+        fasilitas: normalizedFasilitas,
+        kontak: normalizedKontak,
+      );
+    }
+
+    final payload = <String, dynamic>{
+      'nama': normalizedNama,
+      'area': normalizedArea,
+      'alamat': normalizedAlamat,
+      'harga': harga,
+      'kamar_tersedia': kamarTersedia,
+      'fasilitas': normalizedFasilitas,
+      'kontak': normalizedKontak,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+
+    final response = await _supabase
+        .from('kos')
+        .update(payload)
+        .eq('id', normalizedId)
+        .eq('owner_id', normalizedOwnerId)
+        .select()
+        .maybeSingle()
+        .timeout(timeout);
+
+    if (response == null) {
+      throw const PostgrestException(
+        message:
+            'Perubahan ditolak karena bukan pemilik sah atau data kos tidak ditemukan.',
+        code: '42501',
+      );
+    }
 
     return Kos.fromJson(Map<String, dynamic>.from(response));
   }

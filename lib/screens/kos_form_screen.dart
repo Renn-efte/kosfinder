@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:kosfinder/models/kos.dart';
 import 'package:kosfinder/providers/auth_provider.dart';
 import 'package:kosfinder/providers/kos_provider.dart';
 import 'package:kosfinder/utils/formatters.dart';
 import 'package:kosfinder/utils/validators.dart';
 import 'package:provider/provider.dart';
 
-/// Halaman formulir tambah data kos untuk pemilik yang sudah login.
+/// Halaman formulir tambah atau ubah data kos untuk pemilik yang sudah login.
 class KosFormScreen extends StatefulWidget {
-  const KosFormScreen({super.key});
+  const KosFormScreen({super.key, this.initialKos});
+
+  final Kos? initialKos;
 
   @override
   State<KosFormScreen> createState() => _KosFormScreenState();
@@ -23,6 +26,23 @@ class _KosFormScreenState extends State<KosFormScreen> {
   final TextEditingController _kontakController = TextEditingController();
 
   final Set<String> _selectedFasilitas = <String>{};
+
+  bool get _isEditMode => widget.initialKos != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialKos;
+    if (initial != null) {
+      _namaController.text = initial.nama;
+      _areaController.text = initial.area;
+      _alamatController.text = initial.alamat;
+      _hargaController.text = initial.harga.toString();
+      _kamarController.text = initial.kamarTersedia.toString();
+      _kontakController.text = initial.kontak;
+      _selectedFasilitas.addAll(initial.fasilitas);
+    }
+  }
 
   @override
   void dispose() {
@@ -59,19 +79,38 @@ class _KosFormScreenState extends State<KosFormScreen> {
         .where(_selectedFasilitas.contains)
         .toList(growable: false);
 
-    final created = await kosProvider.insertKos(
-      ownerId: ownerId,
-      nama: _namaController.text.trim(),
-      area: _areaController.text.trim(),
-      alamat: _alamatController.text.trim(),
-      harga: int.parse(_hargaController.text.trim()),
-      kamarTersedia: int.parse(_kamarController.text.trim()),
-      fasilitas: selectedList,
-      kontak: _kontakController.text.trim(),
-    );
+    final nama = _namaController.text.trim();
+    final area = _areaController.text.trim();
+    final alamat = _alamatController.text.trim();
+    final harga = int.parse(_hargaController.text.trim());
+    final kamarTersedia = int.parse(_kamarController.text.trim());
+    final kontak = _kontakController.text.trim();
 
-    if (!mounted || created == null) return;
-    Navigator.of(context).pop(created);
+    final saved = _isEditMode
+        ? await kosProvider.updateKos(
+            id: widget.initialKos!.id,
+            ownerId: ownerId,
+            nama: nama,
+            area: area,
+            alamat: alamat,
+            harga: harga,
+            kamarTersedia: kamarTersedia,
+            fasilitas: selectedList,
+            kontak: kontak,
+          )
+        : await kosProvider.insertKos(
+            ownerId: ownerId,
+            nama: nama,
+            area: area,
+            alamat: alamat,
+            harga: harga,
+            kamarTersedia: kamarTersedia,
+            fasilitas: selectedList,
+            kontak: kontak,
+          );
+
+    if (!mounted || saved == null) return;
+    Navigator.of(context).pop(saved);
   }
 
   @override
@@ -79,7 +118,7 @@ class _KosFormScreenState extends State<KosFormScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tambah Kos')),
+      appBar: AppBar(title: Text(_isEditMode ? 'Ubah Kos' : 'Tambah Kos')),
       body: Consumer<KosProvider>(
         builder: (context, kosProvider, _) {
           final isSubmitting = kosProvider.isSubmitting;
@@ -224,7 +263,11 @@ class _KosFormScreenState extends State<KosFormScreen> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text('Simpan Kos'),
+                              : Text(
+                                  _isEditMode
+                                      ? 'Simpan Perubahan'
+                                      : 'Simpan Kos',
+                                ),
                         ),
                       ),
                     ],

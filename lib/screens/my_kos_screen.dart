@@ -20,20 +20,21 @@ class MyKosScreen extends StatefulWidget {
 }
 
 class _MyKosScreenState extends State<MyKosScreen> {
-  Future<void> _onAddKosPressed(BuildContext context) async {
+  Future<void> _openKosForm(BuildContext context, {Kos? initialKos}) async {
     context.read<KosProvider>().clearSubmitError();
-    final created = await Navigator.of(context).push<Kos>(
+    final saved = await Navigator.of(context).push<Kos>(
       MaterialPageRoute<Kos>(
-        builder: (_) => const KosFormScreen(),
+        builder: (_) => KosFormScreen(initialKos: initialKos),
       ),
     );
-    if (!context.mounted || created == null) return;
+    if (!context.mounted || saved == null) return;
 
+    final actionText = initialKos == null ? 'ditambahkan' : 'diperbarui';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Kos "${created.nama}" berhasil ditambahkan.'),
+          content: Text('Kos "${saved.nama}" berhasil $actionText.'),
         ),
       );
   }
@@ -72,7 +73,7 @@ class _MyKosScreenState extends State<MyKosScreen> {
           appBar: AppBar(title: const Text('Kos Saya')),
           floatingActionButton: isAuthenticated
               ? FloatingActionButton(
-                  onPressed: () => _onAddKosPressed(context),
+                  onPressed: () => _openKosForm(context),
                   tooltip: 'Tambah Kos',
                   child: const Icon(Icons.add),
                 )
@@ -89,7 +90,8 @@ class _MyKosScreenState extends State<MyKosScreen> {
                       authProvider: authProvider,
                       kosProvider: kosProvider,
                       ownerId: user.id,
-                      onAddKos: () => _onAddKosPressed(context),
+                      onAddKos: () => _openKosForm(context),
+                      onEditKos: (kos) => _openKosForm(context, initialKos: kos),
                     ),
         );
       },
@@ -162,12 +164,14 @@ class _AuthenticatedView extends StatefulWidget {
     required this.kosProvider,
     required this.ownerId,
     required this.onAddKos,
+    required this.onEditKos,
   });
 
   final AuthProvider authProvider;
   final KosProvider kosProvider;
   final String ownerId;
   final VoidCallback onAddKos;
+  final ValueChanged<Kos> onEditKos;
 
   @override
   State<_AuthenticatedView> createState() => _AuthenticatedViewState();
@@ -356,16 +360,32 @@ class _AuthenticatedViewState extends State<_AuthenticatedView> {
           children: [
             for (var i = 0; i < kosProvider.myKosList.length; i++) ...[
               if (i > 0) const SizedBox(height: 12),
-              KosCard(
-                kos: kosProvider.myKosList[i],
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          DetailKosScreen(kosId: kosProvider.myKosList[i].id),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  KosCard(
+                    kos: kosProvider.myKosList[i],
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => DetailKosScreen(
+                            kosId: kosProvider.myKosList[i].id,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          widget.onEditKos(kosProvider.myKosList[i]),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Ubah'),
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ],
           ],

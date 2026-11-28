@@ -264,6 +264,50 @@ class KosProvider extends ChangeNotifier {
     }
   }
 
+  /// Memperbarui data kos [id] milik [ownerId] lalu menyinkronkan Kos Saya,
+  /// daftar publik, dan detail kos terpilih.
+  Future<Kos?> updateKos({
+    required String id,
+    required String ownerId,
+    required String nama,
+    required String area,
+    required String alamat,
+    required int harga,
+    required int kamarTersedia,
+    required List<String> fasilitas,
+    required String kontak,
+  }) async {
+    if (_isSubmitting) return null;
+
+    _isSubmitting = true;
+    _submitErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final updated = await _repository.updateKos(
+        id: id,
+        ownerId: ownerId,
+        nama: nama,
+        area: area,
+        alamat: alamat,
+        harga: harga,
+        kamarTersedia: kamarTersedia,
+        fasilitas: fasilitas,
+        kontak: kontak,
+      );
+
+      _syncUpdatedKos(updated);
+      _isSubmitting = false;
+      notifyListeners();
+      return updated;
+    } catch (error) {
+      _submitErrorMessage = _mapSubmitErrorMessage(error, isUpdate: true);
+      _isSubmitting = false;
+      notifyListeners();
+      return null;
+    }
+  }
+
   void _syncInsertedKos(Kos created) {
     if (_loadedOwnerId == null || _loadedOwnerId == created.ownerId) {
       _loadedOwnerId = created.ownerId;
@@ -293,7 +337,53 @@ class KosProvider extends ChangeNotifier {
     }
   }
 
-  String _mapSubmitErrorMessage(Object error) {
+  void _syncUpdatedKos(Kos updated) {
+    if (_loadedOwnerId == null || _loadedOwnerId == updated.ownerId) {
+      _loadedOwnerId = updated.ownerId;
+      final index = _myKosList.indexWhere((kos) => kos.id == updated.id);
+      if (index >= 0) {
+        final nextList = List<Kos>.from(_myKosList);
+        nextList[index] = updated;
+        _myKosList = nextList;
+      } else {
+        _myKosList = [updated, ..._myKosList];
+      }
+      _myKosState = KosViewState.data;
+    }
+
+    if (_state == KosViewState.data || _state == KosViewState.empty) {
+      final matchesPublicList = !hasActiveFilter ||
+          KosRepository.filterKosLocally(
+            [updated],
+            searchQuery: _searchQuery,
+            maxHarga: _maxHarga,
+            fasilitas: _selectedFasilitas,
+          ).isNotEmpty;
+
+      final existingIndex = _kosList.indexWhere((kos) => kos.id == updated.id);
+      if (matchesPublicList) {
+        if (existingIndex >= 0) {
+          final nextList = List<Kos>.from(_kosList);
+          nextList[existingIndex] = updated;
+          _kosList = nextList;
+        } else {
+          _kosList = [updated, ..._kosList];
+        }
+        _state = KosViewState.data;
+      } else if (existingIndex >= 0) {
+        final nextList = List<Kos>.from(_kosList)..removeAt(existingIndex);
+        _kosList = nextList;
+        _state = nextList.isEmpty ? KosViewState.empty : KosViewState.data;
+      }
+    }
+
+    if (_selectedKos?.id == updated.id) {
+      _selectedKos = updated;
+      _detailState = KosViewState.data;
+    }
+  }
+
+  String _mapSubmitErrorMessage(Object error, {bool isUpdate = false}) {
     if (error is TimeoutException) {
       return 'Koneksi ke server melebihi batas waktu. Silakan coba lagi.';
     }
@@ -301,9 +391,12 @@ class KosProvider extends ChangeNotifier {
       final code = error.code?.toLowerCase() ?? '';
       final message = error.message.toLowerCase();
       if (code == '42501' ||
+          code == 'pgrst116' ||
           message.contains('row-level security') ||
           message.contains('permission denied')) {
-        return 'Anda tidak memiliki izin untuk menyimpan data kos ini.';
+        return isUpdate
+            ? 'Anda tidak memiliki izin untuk mengubah data kos ini.'
+            : 'Anda tidak memiliki izin untuk menyimpan data kos ini.';
       }
     }
     return 'Gagal menyimpan data kos. Periksa koneksi internet Anda lalu coba lagi.';
