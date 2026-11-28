@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:kosfinder/config/supabase_config.dart';
+import 'package:kosfinder/providers/auth_provider.dart';
 import 'package:kosfinder/providers/kos_provider.dart';
+import 'package:kosfinder/repositories/auth_repository.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/main_shell.dart';
 import 'package:provider/provider.dart';
@@ -24,10 +26,12 @@ class KosFinderApp extends StatelessWidget {
     super.key,
     this.supabaseError,
     this.kosProvider,
+    this.authProvider,
   });
 
   final String? supabaseError;
   final KosProvider? kosProvider;
+  final AuthProvider? authProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -41,15 +45,21 @@ class KosFinderApp extends StatelessWidget {
       home: MainShell(supabaseError: supabaseError),
     );
 
-    if (kosProvider != null) {
-      return ChangeNotifierProvider<KosProvider>.value(
-        value: kosProvider!,
-        child: app,
-      );
-    }
-
-    return ChangeNotifierProvider<KosProvider>(
-      create: (_) => KosProvider(KosRepository()),
+    return MultiProvider(
+      providers: [
+        if (kosProvider != null)
+          ChangeNotifierProvider<KosProvider>.value(value: kosProvider!)
+        else
+          ChangeNotifierProvider<KosProvider>(
+            create: (_) => KosProvider(KosRepository()),
+          ),
+        if (authProvider != null)
+          ChangeNotifierProvider<AuthProvider>.value(value: authProvider!)
+        else
+          ChangeNotifierProvider<AuthProvider>(
+            create: (_) => AuthProvider(AuthRepository()),
+          ),
+      ],
       child: app,
     );
   }
