@@ -30,13 +30,59 @@ class _MyKosScreenState extends State<MyKosScreen> {
     if (!context.mounted || saved == null) return;
 
     final actionText = initialKos == null ? 'ditambahkan' : 'diperbarui';
+    _showSnackBar(context, 'Kos "${saved.nama}" berhasil $actionText.');
+  }
+
+  Future<void> _confirmAndDeleteKos(
+    BuildContext context, {
+    required Kos kos,
+    required String ownerId,
+  }) async {
+    final theme = Theme.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus Kos'),
+        content: Text(
+          'Apakah Anda yakin ingin menghapus "${kos.nama}" secara permanen? Tindakan ini tidak dapat dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: theme.colorScheme.error,
+              foregroundColor: theme.colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    final kosProvider = context.read<KosProvider>();
+    final deleted = await kosProvider.deleteKos(id: kos.id, ownerId: ownerId);
+    if (!context.mounted) return;
+
+    if (deleted) {
+      _showSnackBar(context, 'Kos "${kos.nama}" berhasil dihapus.');
+    } else {
+      _showSnackBar(
+        context,
+        kosProvider.submitErrorMessage ?? 'Gagal menghapus data kos.',
+      );
+    }
+  }
+
+  void _showSnackBar(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Kos "${saved.nama}" berhasil $actionText.'),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _scheduleClearMyKosIfNeeded(KosProvider kosProvider) {
@@ -92,6 +138,11 @@ class _MyKosScreenState extends State<MyKosScreen> {
                       ownerId: user.id,
                       onAddKos: () => _openKosForm(context),
                       onEditKos: (kos) => _openKosForm(context, initialKos: kos),
+                      onDeleteKos: (kos) => _confirmAndDeleteKos(
+                        context,
+                        kos: kos,
+                        ownerId: user.id,
+                      ),
                     ),
         );
       },
@@ -165,6 +216,7 @@ class _AuthenticatedView extends StatefulWidget {
     required this.ownerId,
     required this.onAddKos,
     required this.onEditKos,
+    required this.onDeleteKos,
   });
 
   final AuthProvider authProvider;
@@ -172,6 +224,7 @@ class _AuthenticatedView extends StatefulWidget {
   final String ownerId;
   final VoidCallback onAddKos;
   final ValueChanged<Kos> onEditKos;
+  final ValueChanged<Kos> onDeleteKos;
 
   @override
   State<_AuthenticatedView> createState() => _AuthenticatedViewState();
@@ -355,6 +408,7 @@ class _AuthenticatedViewState extends State<_AuthenticatedView> {
           onAction: widget.onAddKos,
         );
       case KosViewState.data:
+        final theme = Theme.of(context);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -376,14 +430,38 @@ class _AuthenticatedViewState extends State<_AuthenticatedView> {
                     },
                   ),
                   const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: OutlinedButton.icon(
-                      onPressed: () =>
-                          widget.onEditKos(kosProvider.myKosList[i]),
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('Ubah'),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: kosProvider.isSubmitting
+                            ? null
+                            : () => widget.onEditKos(kosProvider.myKosList[i]),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('Ubah'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: theme.colorScheme.error,
+                        ),
+                        onPressed: kosProvider.isSubmitting
+                            ? null
+                            : () =>
+                                widget.onDeleteKos(kosProvider.myKosList[i]),
+                        icon: kosProvider.deletingKosId ==
+                                kosProvider.myKosList[i].id
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Hapus'),
+                      ),
+                    ],
                   ),
                 ],
               ),

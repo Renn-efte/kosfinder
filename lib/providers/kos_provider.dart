@@ -8,6 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Status pemuatan data pada [KosProvider].
 enum KosViewState { initial, loading, empty, error, data }
 
+enum _KosSubmitAction { insert, update, delete }
+
 /// Provider untuk mengelola daftar kos publik, pencarian/filter, dan detail kos.
 class KosProvider extends ChangeNotifier {
   KosProvider(this._repository);
@@ -34,6 +36,7 @@ class KosProvider extends ChangeNotifier {
   int _myKosRequestToken = 0;
 
   bool _isSubmitting = false;
+  String? _deletingKosId;
   String? _submitErrorMessage;
 
   KosViewState get state => _state;
@@ -58,6 +61,7 @@ class KosProvider extends ChangeNotifier {
   String? get loadedOwnerId => _loadedOwnerId;
 
   bool get isSubmitting => _isSubmitting;
+  String? get deletingKosId => _deletingKosId;
   String? get submitErrorMessage => _submitErrorMessage;
 
   /// Memuat daftar kos publik terbaru dari repository (mengikuti filter aktif bila ada).
@@ -301,10 +305,45 @@ class KosProvider extends ChangeNotifier {
       notifyListeners();
       return updated;
     } catch (error) {
-      _submitErrorMessage = _mapSubmitErrorMessage(error, isUpdate: true);
+      _submitErrorMessage = _mapSubmitErrorMessage(
+        error,
+        action: _KosSubmitAction.update,
+      );
       _isSubmitting = false;
       notifyListeners();
       return null;
+    }
+  }
+
+  /// Menghapus permanen kos [id] milik [ownerId] lalu menyinkronkan Kos Saya
+  /// dan daftar publik.
+  Future<bool> deleteKos({
+    required String id,
+    required String ownerId,
+  }) async {
+    if (_isSubmitting) return false;
+
+    _isSubmitting = true;
+    _deletingKosId = id;
+    _submitErrorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.deleteKos(id: id, ownerId: ownerId);
+      _syncDeletedKos(id);
+      _isSubmitting = false;
+      _deletingKosId = null;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      _submitErrorMessage = _mapSubmitErrorMessage(
+        error,
+        action: _KosSubmitAction.delete,
+      );
+      _isSubmitting = false;
+      _deletingKosId = null;
+      notifyListeners();
+      return false;
     }
   }
 
@@ -383,7 +422,28 @@ class KosProvider extends ChangeNotifier {
     }
   }
 
-  String _mapSubmitErrorMessage(Object error, {bool isUpdate = false}) {
+  void _syncDeletedKos(String deletedId) {
+    _myKosList = _myKosList.where((kos) => kos.id != deletedId).toList();
+    if (_myKosState == KosViewState.data || _myKosState == KosViewState.empty) {
+      _myKosState = _myKosList.isEmpty ? KosViewState.empty : KosViewState.data;
+    }
+
+    _kosList = _kosList.where((kos) => kos.id != deletedId).toList();
+    if (_state == KosViewState.data) {
+      _state = _kosList.isEmpty ? KosViewState.empty : KosViewState.data;
+    }
+
+    if (_selectedKos?.id == deletedId) {
+      _selectedKos = null;
+      _detailState = KosViewState.empty;
+      _detailErrorMessage = 'Data kos tidak ditemukan.';
+    }
+  }
+
+  String _mapSubmitErrorMessage(
+    Object error, {
+    _KosSubmitAction action = _KosSubmitAction.insert,
+  }) {
     if (error is TimeoutException) {
       return 'Koneksi ke server melebihi batas waktu. Silakan coba lagi.';
     }
@@ -394,12 +454,19 @@ class KosProvider extends ChangeNotifier {
           code == 'pgrst116' ||
           message.contains('row-level security') ||
           message.contains('permission denied')) {
-        return isUpdate
-            ? 'Anda tidak memiliki izin untuk mengubah data kos ini.'
-            : 'Anda tidak memiliki izin untuk menyimpan data kos ini.';
+        switch (action) {
+          case _KosSubmitAction.insert:
+            return 'Anda tidak memiliki izin untuk menyimpan data kos ini.';
+          case _KosSubmitAction.update:
+            return 'Anda tidak memiliki izin untuk mengubah data kos ini.';
+          case _KosSubmitAction.delete:
+            return 'Anda tidak memiliki izin untuk menghapus data kos ini.';
+        }
       }
     }
-    return 'Gagal menyimpan data kos. Periksa koneksi internet Anda lalu coba lagi.';
+    return action == _KosSubmitAction.delete
+        ? 'Gagal menghapus data kos. Periksa koneksi internet Anda lalu coba lagi.'
+        : 'Gagal menyimpan data kos. Periksa koneksi internet Anda lalu coba lagi.';
   }
 
   String _mapErrorMessage(Object error) {

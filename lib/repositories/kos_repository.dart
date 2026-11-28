@@ -44,6 +44,14 @@ abstract interface class KosUpdatableRepository {
   });
 }
 
+/// Kontrak opsional untuk fake/mock repository pada pengujian hapus kos.
+abstract interface class KosDeletableRepository {
+  Future<void> deleteKos({
+    required String id,
+    required String ownerId,
+  });
+}
+
 /// Abstraksi akses data tabel `kos` di Supabase.
 class KosRepository {
   KosRepository({
@@ -382,5 +390,43 @@ extension KosRepositoryUpdate on KosRepository {
     }
 
     return Kos.fromJson(Map<String, dynamic>.from(response));
+  }
+}
+
+/// Ekstensi mutasi hapus kos pada [KosRepository].
+extension KosRepositoryDelete on KosRepository {
+  /// Menghapus permanen data kos [id] milik [ownerId] dari tabel `kos`.
+  /// Kebijakan RLS Supabase (`auth.uid() = owner_id`) memastikan hanya pemilik sah
+  /// yang dapat menghapus baris terkait.
+  Future<void> deleteKos({
+    required String id,
+    required String ownerId,
+  }) async {
+    final normalizedId = id.trim();
+    final normalizedOwnerId = ownerId.trim();
+
+    if (this is KosDeletableRepository) {
+      return (this as KosDeletableRepository).deleteKos(
+        id: normalizedId,
+        ownerId: normalizedOwnerId,
+      );
+    }
+
+    final response = await _supabase
+        .from('kos')
+        .delete()
+        .eq('id', normalizedId)
+        .eq('owner_id', normalizedOwnerId)
+        .select('id')
+        .maybeSingle()
+        .timeout(timeout);
+
+    if (response == null) {
+      throw const PostgrestException(
+        message:
+            'Penghapusan ditolak karena bukan pemilik sah atau data kos tidak ditemukan.',
+        code: '42501',
+      );
+    }
   }
 }
