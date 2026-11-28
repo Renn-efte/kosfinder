@@ -10,6 +10,11 @@ abstract interface class KosFilterableRepository {
   });
 }
 
+/// Kontrak opsional untuk fake/mock repository pada pengujian daftar Kos Saya.
+abstract interface class KosOwnerReadableRepository {
+  Future<List<Kos>> fetchKosByOwner(String ownerId);
+}
+
 /// Abstraksi akses data tabel `kos` di Supabase.
 class KosRepository {
   KosRepository({
@@ -21,6 +26,21 @@ class KosRepository {
   final Duration timeout;
 
   SupabaseClient get _supabase => client ?? Supabase.instance.client;
+
+  static SupabaseClient? _resolveSupabaseOrNull(
+    SupabaseClient? injectedClient,
+  ) {
+    if (injectedClient != null) {
+      return injectedClient;
+    }
+    try {
+      return Supabase.instance.client;
+    } on AssertionError {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Mengambil seluruh daftar kos publik terurut dari yang terbaru (`created_at DESC`).
   Future<List<Kos>> fetchAllKos() async {
@@ -164,6 +184,44 @@ extension KosRepositoryFilter on KosRepository {
     }
 
     final response = await query
+        .order('created_at', ascending: false)
+        .timeout(timeout);
+
+    return (response as List<dynamic>)
+        .map((row) => Kos.fromJson(Map<String, dynamic>.from(row as Map)))
+        .toList();
+  }
+}
+
+/// Ekstensi query daftar kos milik pemilik pada [KosRepository].
+extension KosRepositoryOwner on KosRepository {
+  /// Mengambil daftar kos milik [ownerId] terurut dari yang terbaru (`created_at DESC`).
+  Future<List<Kos>> fetchKosByOwner(String ownerId) async {
+    final normalizedOwnerId = ownerId.trim();
+    if (normalizedOwnerId.isEmpty) {
+      return const [];
+    }
+
+    if (this is KosOwnerReadableRepository) {
+      return (this as KosOwnerReadableRepository).fetchKosByOwner(
+        normalizedOwnerId,
+      );
+    }
+
+    // Menjaga kompatibilitas fake/mock dari task sebelumnya yang hanya
+    // mengimplementasikan KosRepository tanpa KosOwnerReadableRepository.
+    if (KosRepository._resolveSupabaseOrNull(client) == null &&
+        runtimeType != KosRepository) {
+      final items = await fetchAllKos();
+      return items
+          .where((kos) => kos.ownerId == normalizedOwnerId)
+          .toList();
+    }
+
+    final response = await _supabase
+        .from('kos')
+        .select()
+        .eq('owner_id', normalizedOwnerId)
         .order('created_at', ascending: false)
         .timeout(timeout);
 

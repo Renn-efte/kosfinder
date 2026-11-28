@@ -1,37 +1,88 @@
 import 'package:flutter/material.dart';
 import 'package:kosfinder/providers/auth_provider.dart';
+import 'package:kosfinder/providers/kos_provider.dart';
 import 'package:kosfinder/screens/auth_screen.dart';
+import 'package:kosfinder/screens/detail_kos_screen.dart';
+import 'package:kosfinder/widgets/kos_card.dart';
 import 'package:provider/provider.dart';
 
-/// Tab Kos Saya untuk pemilik kos: mengarahkan ke login saat belum masuk
-/// dan menampilkan status akun serta aksi keluar saat sudah masuk.
-class MyKosScreen extends StatelessWidget {
+/// Tab Kos Saya untuk pemilik kos: mengarahkan ke login saat belum masuk,
+/// serta menampilkan akun, daftar kos milik sendiri, empty state, dan tombol tambah.
+class MyKosScreen extends StatefulWidget {
   const MyKosScreen({super.key, this.supabaseError});
 
   final String? supabaseError;
 
   @override
+  State<MyKosScreen> createState() => _MyKosScreenState();
+}
+
+class _MyKosScreenState extends State<MyKosScreen> {
+  void _onAddKosPressed(BuildContext context) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Form tambah kos akan tersedia pada tahap berikutnya.'),
+        ),
+      );
+  }
+
+  void _scheduleClearMyKosIfNeeded(KosProvider kosProvider) {
+    if (kosProvider.myKosState == KosViewState.initial &&
+        kosProvider.myKosList.isEmpty &&
+        kosProvider.myKosErrorMessage == null &&
+        kosProvider.loadedOwnerId == null) {
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!context.read<AuthProvider>().isAuthenticated) {
+        context.read<KosProvider>().clearMyKos();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final configError = supabaseError;
+    final configError = widget.supabaseError;
     final hasConfigError = configError != null && configError.isNotEmpty;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Kos Saya')),
-      body: hasConfigError
-          ? _MyKosStatusMessage(
-              icon: Icons.cloud_off_outlined,
-              message:
-                  'Konfigurasi atau koneksi Supabase belum siap:\n$configError',
-            )
-          : Consumer<AuthProvider>(
-              builder: (context, authProvider, _) {
-                if (!authProvider.isAuthenticated) {
-                  return _UnauthenticatedView(supabaseError: supabaseError);
-                }
+    return Consumer2<AuthProvider, KosProvider>(
+      builder: (context, authProvider, kosProvider, _) {
+        final user = authProvider.currentUser;
+        final isAuthenticated = !hasConfigError && user != null;
 
-                return _AuthenticatedView(authProvider: authProvider);
-              },
-            ),
+        if (!hasConfigError && user == null) {
+          _scheduleClearMyKosIfNeeded(kosProvider);
+        }
+
+        return Scaffold(
+          appBar: AppBar(title: const Text('Kos Saya')),
+          floatingActionButton: isAuthenticated
+              ? FloatingActionButton(
+                  onPressed: () => _onAddKosPressed(context),
+                  tooltip: 'Tambah Kos',
+                  child: const Icon(Icons.add),
+                )
+              : null,
+          body: hasConfigError
+              ? _MyKosStatusMessage(
+                  icon: Icons.cloud_off_outlined,
+                  message:
+                      'Konfigurasi atau koneksi Supabase belum siap:\n$configError',
+                )
+              : !isAuthenticated
+                  ? _UnauthenticatedView(supabaseError: widget.supabaseError)
+                  : _AuthenticatedView(
+                      authProvider: authProvider,
+                      kosProvider: kosProvider,
+                      ownerId: user.id,
+                      onAddKos: () => _onAddKosPressed(context),
+                    ),
+        );
+      },
     );
   }
 }
@@ -95,117 +146,221 @@ class _UnauthenticatedView extends StatelessWidget {
   }
 }
 
-class _AuthenticatedView extends StatelessWidget {
-  const _AuthenticatedView({required this.authProvider});
+class _AuthenticatedView extends StatefulWidget {
+  const _AuthenticatedView({
+    required this.authProvider,
+    required this.kosProvider,
+    required this.ownerId,
+    required this.onAddKos,
+  });
 
   final AuthProvider authProvider;
+  final KosProvider kosProvider;
+  final String ownerId;
+  final VoidCallback onAddKos;
+
+  @override
+  State<_AuthenticatedView> createState() => _AuthenticatedViewState();
+}
+
+class _AuthenticatedViewState extends State<_AuthenticatedView> {
+  @override
+  void initState() {
+    super.initState();
+    _scheduleLoadIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AuthenticatedView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ownerId != widget.ownerId) {
+      _scheduleLoadIfNeeded(force: true);
+    }
+  }
+
+  void _scheduleLoadIfNeeded({bool force = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<KosProvider>();
+      if (force ||
+          provider.loadedOwnerId != widget.ownerId ||
+          provider.myKosState == KosViewState.initial) {
+        provider.loadMyKos(widget.ownerId);
+      }
+    });
+  }
+
+  Future<void> _handleSignOut() async {
+    final ok = await widget.authProvider.signOut();
+    if (ok && mounted) {
+      context.read<KosProvider>().clearMyKos();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final email = authProvider.currentUser?.email ?? '-';
+    final email = widget.authProvider.currentUser?.email ?? '-';
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (authProvider.errorMessage != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          color: theme.colorScheme.onErrorContainer,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            authProvider.errorMessage!,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onErrorContainer,
+    return RefreshIndicator(
+      onRefresh: () => widget.kosProvider.loadMyKos(widget.ownerId),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.authProvider.errorMessage != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              widget.authProvider.errorMessage!,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onErrorContainer,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          backgroundColor: theme.colorScheme.primaryContainer,
-                          foregroundColor: theme.colorScheme.onPrimaryContainer,
-                          child: const Icon(Icons.person_outline),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Akun Pemilik Aktif',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                email,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                    const SizedBox(height: 16),
+                  ],
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: theme.colorScheme.primaryContainer,
+                            foregroundColor:
+                                theme.colorScheme.onPrimaryContainer,
+                            child: const Icon(Icons.person_outline),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        OutlinedButton.icon(
-                          onPressed: authProvider.isLoading
-                              ? null
-                              : () => authProvider.signOut(),
-                          icon: authProvider.isLoading
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Akun Pemilik Aktif',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                )
-                              : const Icon(Icons.logout),
-                          label: const Text('Logout'),
-                        ),
-                      ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  email,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          OutlinedButton.icon(
+                            onPressed: widget.authProvider.isLoading
+                                ? null
+                                : _handleSignOut,
+                            icon: widget.authProvider.isLoading
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.logout),
+                            label: const Text('Logout'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                _MyKosStatusMessage(
-                  icon: Icons.storefront_outlined,
-                  message:
-                      'Sesi pemilik aktif. Daftar kos milik Anda akan ditampilkan pada tahap berikutnya.',
-                ),
-              ],
+                  const SizedBox(height: 20),
+                  Text(
+                    'Daftar Kos Saya',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildMyKosSection(context),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
+  }
+
+  Widget _buildMyKosSection(BuildContext context) {
+    final kosProvider = widget.kosProvider;
+
+    switch (kosProvider.myKosState) {
+      case KosViewState.initial:
+      case KosViewState.loading:
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 48),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      case KosViewState.error:
+        return _MyKosStatusMessage(
+          icon: Icons.cloud_off_outlined,
+          message:
+              kosProvider.myKosErrorMessage ?? 'Gagal memuat daftar kos Anda.',
+          actionLabel: 'Coba Lagi',
+          onAction: () => kosProvider.loadMyKos(widget.ownerId),
+        );
+      case KosViewState.empty:
+        return _MyKosStatusMessage(
+          icon: Icons.storefront_outlined,
+          message:
+              'Belum ada kos milik Anda. Tambahkan kos pertama Anda agar tampil bagi pencari.',
+          actionLabel: 'Tambah Kos',
+          actionIcon: Icons.add,
+          onAction: widget.onAddKos,
+        );
+      case KosViewState.data:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < kosProvider.myKosList.length; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              KosCard(
+                kos: kosProvider.myKosList[i],
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          DetailKosScreen(kosId: kosProvider.myKosList[i].id),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+    }
   }
 }
 
@@ -213,10 +368,16 @@ class _MyKosStatusMessage extends StatelessWidget {
   const _MyKosStatusMessage({
     required this.icon,
     required this.message,
+    this.actionLabel,
+    this.actionIcon,
+    this.onAction,
   });
 
   final IconData icon;
   final String message;
+  final String? actionLabel;
+  final IconData? actionIcon;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -235,6 +396,20 @@ class _MyKosStatusMessage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyLarge,
             ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 16),
+              if (actionIcon != null)
+                FilledButton.icon(
+                  onPressed: onAction,
+                  icon: Icon(actionIcon),
+                  label: Text(actionLabel!),
+                )
+              else
+                FilledButton(
+                  onPressed: onAction,
+                  child: Text(actionLabel!),
+                ),
+            ],
           ],
         ),
       ),

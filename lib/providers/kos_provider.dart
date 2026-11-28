@@ -26,6 +26,12 @@ class KosProvider extends ChangeNotifier {
   Kos? _selectedKos;
   String? _detailErrorMessage;
 
+  KosViewState _myKosState = KosViewState.initial;
+  List<Kos> _myKosList = const [];
+  String? _myKosErrorMessage;
+  String? _loadedOwnerId;
+  int _myKosRequestToken = 0;
+
   KosViewState get state => _state;
   List<Kos> get kosList => List.unmodifiable(_kosList);
   String? get errorMessage => _errorMessage;
@@ -41,6 +47,11 @@ class KosProvider extends ChangeNotifier {
   KosViewState get detailState => _detailState;
   Kos? get selectedKos => _selectedKos;
   String? get detailErrorMessage => _detailErrorMessage;
+
+  KosViewState get myKosState => _myKosState;
+  List<Kos> get myKosList => List.unmodifiable(_myKosList);
+  String? get myKosErrorMessage => _myKosErrorMessage;
+  String? get loadedOwnerId => _loadedOwnerId;
 
   /// Memuat daftar kos publik terbaru dari repository (mengikuti filter aktif bila ada).
   Future<void> loadAllKos() => _fetchKosList();
@@ -140,6 +151,61 @@ class KosProvider extends ChangeNotifier {
       _detailState = KosViewState.error;
     }
 
+    notifyListeners();
+  }
+
+  /// Memuat daftar kos milik pemilik [ownerId] dari repository.
+  Future<void> loadMyKos(String ownerId) async {
+    final normalizedOwnerId = ownerId.trim();
+    if (normalizedOwnerId.isEmpty) {
+      clearMyKos();
+      return;
+    }
+
+    final requestToken = ++_myKosRequestToken;
+    _loadedOwnerId = normalizedOwnerId;
+    _myKosState = KosViewState.loading;
+    _myKosErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final items = await _repository.fetchKosByOwner(normalizedOwnerId);
+      if (requestToken != _myKosRequestToken) {
+        return;
+      }
+
+      if (items.isEmpty) {
+        _myKosList = const [];
+        _myKosState = KosViewState.empty;
+      } else {
+        _myKosList = items;
+        _myKosState = KosViewState.data;
+      }
+    } catch (error) {
+      if (requestToken != _myKosRequestToken) {
+        return;
+      }
+      _myKosErrorMessage = _mapErrorMessage(error);
+      _myKosState = KosViewState.error;
+    }
+
+    notifyListeners();
+  }
+
+  /// Mengosongkan state daftar Kos Saya (misalnya saat pemilik keluar).
+  void clearMyKos() {
+    _myKosRequestToken++;
+    if (_myKosState == KosViewState.initial &&
+        _myKosList.isEmpty &&
+        _myKosErrorMessage == null &&
+        _loadedOwnerId == null) {
+      return;
+    }
+
+    _myKosState = KosViewState.initial;
+    _myKosList = const [];
+    _myKosErrorMessage = null;
+    _loadedOwnerId = null;
     notifyListeners();
   }
 
