@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:kosfinder/models/kos.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Status pemuatan data pada [KosProvider].
 enum KosViewState { initial, loading, empty, error, data }
@@ -32,6 +33,9 @@ class KosProvider extends ChangeNotifier {
   String? _loadedOwnerId;
   int _myKosRequestToken = 0;
 
+  bool _isSubmitting = false;
+  String? _submitErrorMessage;
+
   KosViewState get state => _state;
   List<Kos> get kosList => List.unmodifiable(_kosList);
   String? get errorMessage => _errorMessage;
@@ -52,6 +56,9 @@ class KosProvider extends ChangeNotifier {
   List<Kos> get myKosList => List.unmodifiable(_myKosList);
   String? get myKosErrorMessage => _myKosErrorMessage;
   String? get loadedOwnerId => _loadedOwnerId;
+
+  bool get isSubmitting => _isSubmitting;
+  String? get submitErrorMessage => _submitErrorMessage;
 
   /// Memuat daftar kos publik terbaru dari repository (mengikuti filter aktif bila ada).
   Future<void> loadAllKos() => _fetchKosList();
@@ -207,6 +214,99 @@ class KosProvider extends ChangeNotifier {
     _myKosErrorMessage = null;
     _loadedOwnerId = null;
     notifyListeners();
+  }
+
+  /// Menghapus pesan error penyimpanan kos terakhir.
+  void clearSubmitError() {
+    if (_submitErrorMessage == null) return;
+    _submitErrorMessage = null;
+    notifyListeners();
+  }
+
+  /// Menyimpan kos baru milik [ownerId] lalu menyinkronkan daftar Kos Saya dan daftar publik.
+  Future<Kos?> insertKos({
+    required String ownerId,
+    required String nama,
+    required String area,
+    required String alamat,
+    required int harga,
+    required int kamarTersedia,
+    required List<String> fasilitas,
+    required String kontak,
+  }) async {
+    if (_isSubmitting) return null;
+
+    _isSubmitting = true;
+    _submitErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final created = await _repository.insertKos(
+        ownerId: ownerId,
+        nama: nama,
+        area: area,
+        alamat: alamat,
+        harga: harga,
+        kamarTersedia: kamarTersedia,
+        fasilitas: fasilitas,
+        kontak: kontak,
+      );
+
+      _syncInsertedKos(created);
+      _isSubmitting = false;
+      notifyListeners();
+      return created;
+    } catch (error) {
+      _submitErrorMessage = _mapSubmitErrorMessage(error);
+      _isSubmitting = false;
+      notifyListeners();
+      return null;
+    }
+  }
+
+  void _syncInsertedKos(Kos created) {
+    if (_loadedOwnerId == null || _loadedOwnerId == created.ownerId) {
+      _loadedOwnerId = created.ownerId;
+      _myKosList = [
+        created,
+        ..._myKosList.where((kos) => kos.id != created.id),
+      ];
+      _myKosState = KosViewState.data;
+    }
+
+    if (_state == KosViewState.data || _state == KosViewState.empty) {
+      final matchesPublicList = !hasActiveFilter ||
+          KosRepository.filterKosLocally(
+            [created],
+            searchQuery: _searchQuery,
+            maxHarga: _maxHarga,
+            fasilitas: _selectedFasilitas,
+          ).isNotEmpty;
+
+      if (matchesPublicList) {
+        _kosList = [
+          created,
+          ..._kosList.where((kos) => kos.id != created.id),
+        ];
+        _state = KosViewState.data;
+      }
+    }
+  }
+
+  String _mapSubmitErrorMessage(Object error) {
+    if (error is TimeoutException) {
+      return 'Koneksi ke server melebihi batas waktu. Silakan coba lagi.';
+    }
+    if (error is PostgrestException) {
+      final code = error.code?.toLowerCase() ?? '';
+      final message = error.message.toLowerCase();
+      if (code == '42501' ||
+          message.contains('row-level security') ||
+          message.contains('permission denied')) {
+        return 'Anda tidak memiliki izin untuk menyimpan data kos ini.';
+      }
+    }
+    return 'Gagal menyimpan data kos. Periksa koneksi internet Anda lalu coba lagi.';
   }
 
   String _mapErrorMessage(Object error) {

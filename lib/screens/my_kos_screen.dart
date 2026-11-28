@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:kosfinder/models/kos.dart';
 import 'package:kosfinder/providers/auth_provider.dart';
 import 'package:kosfinder/providers/kos_provider.dart';
 import 'package:kosfinder/screens/auth_screen.dart';
 import 'package:kosfinder/screens/detail_kos_screen.dart';
+import 'package:kosfinder/screens/kos_form_screen.dart';
 import 'package:kosfinder/widgets/kos_card.dart';
 import 'package:provider/provider.dart';
 
@@ -18,12 +20,20 @@ class MyKosScreen extends StatefulWidget {
 }
 
 class _MyKosScreenState extends State<MyKosScreen> {
-  void _onAddKosPressed(BuildContext context) {
+  Future<void> _onAddKosPressed(BuildContext context) async {
+    context.read<KosProvider>().clearSubmitError();
+    final created = await Navigator.of(context).push<Kos>(
+      MaterialPageRoute<Kos>(
+        builder: (_) => const KosFormScreen(),
+      ),
+    );
+    if (!context.mounted || created == null) return;
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Form tambah kos akan tersedia pada tahap berikutnya.'),
+        SnackBar(
+          content: Text('Kos "${created.nama}" berhasil ditambahkan.'),
         ),
       );
   }

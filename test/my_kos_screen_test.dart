@@ -267,11 +267,8 @@ void main() {
         expect(find.text('Kos Pemilik Lain'), findsNothing);
 
         await tester.tap(find.widgetWithText(FilledButton, 'Tambah Kos'));
-        await tester.pump();
-        expect(
-          find.text('Form tambah kos akan tersedia pada tahap berikutnya.'),
-          findsOneWidget,
-        );
+        await tester.pumpAndSettle();
+        expect(find.text('Simpan Kos'), findsOneWidget);
       },
     );
 

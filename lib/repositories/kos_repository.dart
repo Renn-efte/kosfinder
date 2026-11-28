@@ -15,6 +15,20 @@ abstract interface class KosOwnerReadableRepository {
   Future<List<Kos>> fetchKosByOwner(String ownerId);
 }
 
+/// Kontrak opsional untuk fake/mock repository pada pengujian tambah kos.
+abstract interface class KosInsertableRepository {
+  Future<Kos> insertKos({
+    required String ownerId,
+    required String nama,
+    required String area,
+    required String alamat,
+    required int harga,
+    required int kamarTersedia,
+    required List<String> fasilitas,
+    required String kontak,
+  });
+}
+
 /// Abstraksi akses data tabel `kos` di Supabase.
 class KosRepository {
   KosRepository({
@@ -228,5 +242,60 @@ extension KosRepositoryOwner on KosRepository {
     return (response as List<dynamic>)
         .map((row) => Kos.fromJson(Map<String, dynamic>.from(row as Map)))
         .toList();
+  }
+}
+
+/// Ekstensi mutasi tambah kos pada [KosRepository].
+extension KosRepositoryInsert on KosRepository {
+  /// Menambahkan data kos baru ke tabel `kos` dengan [ownerId] pemilik aktif.
+  Future<Kos> insertKos({
+    required String ownerId,
+    required String nama,
+    required String area,
+    required String alamat,
+    required int harga,
+    required int kamarTersedia,
+    required List<String> fasilitas,
+    required String kontak,
+  }) async {
+    final normalizedOwnerId = ownerId.trim();
+    final normalizedNama = nama.trim();
+    final normalizedArea = area.trim();
+    final normalizedAlamat = alamat.trim();
+    final normalizedFasilitas = KosRepository.normalizeFasilitas(fasilitas);
+    final normalizedKontak = kontak.trim();
+
+    if (this is KosInsertableRepository) {
+      return (this as KosInsertableRepository).insertKos(
+        ownerId: normalizedOwnerId,
+        nama: normalizedNama,
+        area: normalizedArea,
+        alamat: normalizedAlamat,
+        harga: harga,
+        kamarTersedia: kamarTersedia,
+        fasilitas: normalizedFasilitas,
+        kontak: normalizedKontak,
+      );
+    }
+
+    final payload = <String, dynamic>{
+      'owner_id': normalizedOwnerId,
+      'nama': normalizedNama,
+      'area': normalizedArea,
+      'alamat': normalizedAlamat,
+      'harga': harga,
+      'kamar_tersedia': kamarTersedia,
+      'fasilitas': normalizedFasilitas,
+      'kontak': normalizedKontak,
+    };
+
+    final response = await _supabase
+        .from('kos')
+        .insert(payload)
+        .select()
+        .single()
+        .timeout(timeout);
+
+    return Kos.fromJson(Map<String, dynamic>.from(response));
   }
 }
