@@ -31,7 +31,7 @@ Dokumen ini memecah pengembangan **KosFinder** menjadi task kecil (`T01`–`T14`
 
 | ID | Tujuan | Story & AC | File yang Boleh Diubah | Cara Menguji | Status |
 |---|---|---|---|---|---|
-| T07 | Buat `AuthRepository` (`signInWithPassword`, `signUp`, `signOut`, `currentUser`, `onAuthStateChange`) dan `AuthProvider` dengan penanganan error auth & koneksi | US05-AC1, US05-AC2 | `lib/repositories/auth_repository.dart`, `lib/providers/auth_provider.dart`, `lib/main.dart`, `test/auth_provider_test.dart` | Jalankan `flutter analyze && flutter test` untuk memverifikasi state masuk, daftar tanpa konfirmasi email, keluar, dan pesan error saat gagal | TODO |
+| T07 | Buat `AuthRepository` (`signInWithPassword`, `signUp`, `signOut`, `currentUser`, `onAuthStateChange`) dan `AuthProvider` dengan penanganan error auth & koneksi | US05-AC1, US05-AC2 | `lib/repositories/auth_repository.dart`, `lib/providers/auth_provider.dart`, `lib/main.dart`, `test/auth_provider_test.dart` | Jalankan `flutter analyze && flutter test` untuk memverifikasi state masuk, daftar tanpa konfirmasi email, keluar, dan pesan error saat gagal | DONE |
 | T08 | Bangun `AuthScreen` (mode Masuk & Daftar dengan validasi email/password) dan hubungkan ke `MyKosScreen` (arahkan ke login saat belum masuk, tampilkan status akun & tombol Logout saat sudah masuk) | US05-AC1, US05-AC2 | `lib/screens/auth_screen.dart`, `lib/screens/my_kos_screen.dart`, `lib/screens/main_shell.dart`, `test/auth_screen_test.dart` | Jalankan `flutter analyze && flutter test`, lalu uji di Chrome: daftar akun baru, login gagal, login sukses masuk ke `Kos Saya`, refresh sesi, dan logout | TODO |
 
 ---

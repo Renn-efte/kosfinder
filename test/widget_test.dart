@@ -78,12 +78,7 @@ void main() {
 
       await tester.tap(find.text('Kos Saya'));
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Halaman pengelolaan kos pemilik akan tersedia pada tahap berikutnya.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Masuk / Daftar Pemilik'), findsOneWidget);
 
       await tester.tap(find.text('About'));
       await tester.pumpAndSettle();
